@@ -242,7 +242,7 @@ const DEFAULT_TABS = [
 const HOURS = Array.from({length:15},(_,i)=>9+i);   // 9~10시 ... 23~24시
 const DEFAULT_LIMIT = 20;                           // 1인당 장비(탭)별 기본 예약 한도(시간)
 const LIMIT_MIN = 5, LIMIT_MAX = 40, LIMIT_STEP = 5; // 관리자 설정 범위: 5~40시간, 5시간 단위
-const DAYS = 22;                                    // 오늘 포함 22일(3주+1일)
+const DAYS = 20;                                    // 오늘 포함 20일
 const stepOf = t => (t && +t.step===30) ? 30 : 60;  // 예약 간격(분): 기본 60, 탭별로 30분 선택 가능
 const slotH = t => stepOf(t)/60;                    // 한 칸의 시간(1 또는 0.5)
 const hourLabel = h => h<24 ? `${h}~${h+1}시` : `익일 ${h-24}~${h-23}시`;
