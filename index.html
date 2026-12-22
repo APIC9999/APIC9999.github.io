@@ -51,6 +51,8 @@ td.slot.past{position:relative}
 td.slot.past:not(.taken){background-color:#dfe1e8;cursor:not-allowed}
 td.slot.past::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(135deg,rgba(40,46,75,.34) 0 4px,rgba(40,46,75,.12) 4px 8px)}   /* 지난 시간: 이름이 있어도 비치는 줄무늬로 표시 */
 td.slot.sel,td.ruser.sel{outline:2px solid #2a6df4;outline-offset:-2px;background:#cfe2ff!important}
+table.grid th.datec[data-date]{cursor:pointer}
+table.grid th.datec.sel{outline:2px solid #2a6df4;outline-offset:-2px;background:#cfe2ff!important}
 /* 챔버형(신뢰성방) */
 table.grid.room td{position:relative}
 td.rdate.editable{cursor:pointer}
@@ -131,6 +133,7 @@ table.grid thead th.nx{background:#1c2250}
   .who button:hover{background:rgba(255,255,255,.25)}
   td.slot:not(.taken):not(.past):hover,td.ruser:not(.taken):hover{background:#e6f1ff!important}
   td.rdate.editable:hover{background:#e6f1ff}
+  table.grid th.datec[data-date]:hover{background:#e6f1ff}
   .tabs button:hover{background:#e2e5e9}
   .hbtn:hover{background:rgba(255,255,255,.28)}
   .vtabs button:hover{background:#f1f3f4}
@@ -503,7 +506,7 @@ function resList(){              // 서버 값 + 저장 중인 변경을 합친 
   return [...m.values()];
 }
 function settleOpt(tabId){       // 서버 값이 반영되면 임시 표시 제거
-  for(const [key,o] of state.opt){ if(o.tabId===tabId&&(o.rec?state.res.has(o.k):!state.res.has(o.k))) state.opt.delete(key); }
+  for(const [key,o] of state.opt){ if(o.tabId===tabId&&(o.rec?(state.res.has(o.k)&&state.res.get(o.k).name===o.rec.name):!state.res.has(o.k))) state.opt.delete(key); }
 }
 function holdOpt(key,o){         // 저장은 끝났는데 서버 반영 알림이 늦으면 3초 뒤 임시 표시 정리
   setTimeout(()=>{ if(state.opt.get(key)===o){ state.opt.delete(key); renderGrid(); } },3000);
@@ -674,15 +677,10 @@ function renderShell(){
   $('#app').classList.toggle('v-fac',state.view==='fac');
 }
 
-function helpText(){
-  if(isAdmin()&&state.repair) return '수리 모드: 빈 칸을 누르면 "수리중"으로 예약됩니다 (수리 버튼을 다시 누르면 해제)';
-  if(isRoom(curTab())) return '사용자 칸 클릭 = 사용 등록 · 내 칸 다시 클릭 = 해제 · 시작/종료 칸 = 날짜 선택 · 비고 = 직접 입력';
-  return '빈칸클릭 = 예약, 내 예약 클릭 = 삭제';
-}
 function syncHeader(){
   const n=$('#whoName'); if(n&&state.user) n.innerHTML=esc(state.user.name)+(isAdmin()?'<span class="admtag"> · 관리자 모드</span>':'');
   const b=$('#btnRepair'); if(b){ b.disabled=!isAdmin(); b.classList.toggle('on',isAdmin()&&state.repair); }
-  const h=$('#help'); if(h){ $('#helpTxt').textContent=helpText(); h.classList.toggle('rep',isAdmin()&&state.repair); }
+  const h=$('#help'); if(h) h.classList.toggle('rep',isAdmin()&&state.repair);    // 하단 도움말 문구는 없음 (수리 모드일 때만 주황색 표시)
   const qe=$('#quota'); if(qe){
     const tab=curTab(), unit='시간';
     qe.classList.remove('pick');
@@ -734,10 +732,10 @@ function renderTabs(){
 
 /* ---------------- 그리드 렌더 ---------------- */
 let drag=null, tap=null, lastTouchTap=0;
-const clearSel=()=>document.querySelectorAll('td.sel').forEach(x=>x.classList.remove('sel'));
+const clearSel=()=>document.querySelectorAll('td.sel,th.sel').forEach(x=>x.classList.remove('sel'));
 // 터치 기기(hover 불가)에서는 포인터 종류와 관계없이 '한 칸 탭' 방식만 사용 (드래그 범위 선택은 마우스 전용)
 const isTouchEv=e=>e.pointerType!=='mouse'||(!!window.matchMedia&&matchMedia('(hover:none)').matches);
-const cellOf=el=>{ const c=el&&el.closest&&el.closest('td.slot,td.ruser'); return c?(c.dataset.date?`${c.dataset.date.slice(5)} ${c.dataset.hour}`:`열${c.dataset.col}`):'(칸 아님)'; };
+const cellOf=el=>{ const dh=el&&el.closest&&el.closest('th.datec[data-date]'); if(dh) return `${dh.dataset.date.slice(5)} 날짜칸(하루 전체)`; const c=el&&el.closest&&el.closest('td.slot,td.ruser'); return c?(c.dataset.date?`${c.dataset.date.slice(5)} ${c.dataset.hour}`:`열${c.dataset.col}`):'(칸 아님)'; };
 function cancelTap(){ if(tap){ tap=null; clearSel(); } }
 function flushRender(){ if(state.pending&&!tap&&!isEditing()) renderGrid(); }   // 터치 중 보류했던 화면 갱신
 // 진단: 주소 끝에 ?tap=1 을 붙이면 마지막 탭의 좌표/칸 판정을 화면 아래에 표시
@@ -787,7 +785,7 @@ function gridHtml(tab){
   const base=parseYmd(state.today);
   for(let i=0;i<DAYS;i++){
     const d=new Date(base.getFullYear(),base.getMonth(),base.getDate()+i), ds=ymd(d), dw=d.getDay();
-    h+=`<tr class="${ds===ymd(new Date())?'today':''} ${dw===0?'sun':dw===6?'sat':''}"><th class="datec">${label(ds)}</th>`;
+    h+=`<tr class="${ds===ymd(new Date())?'today':''} ${dw===0?'sun':dw===6?'sat':''}"><th class="datec" data-date="${ds}" title="${repairNow()?'누르면 이 날 전체 수리중 표시 (수리중이 있으면 모두 해제)':'누르면 이 날 전체 예약 (내 예약이 있으면 모두 취소)'}">${label(ds)}</th>`;
     for(const hr of hours){
       const r=resGet(`${ds}_${hr}`);
       const c=['slot']; if(hr===18)c.push('split'); if(half&&hr%1)c.push('hh'); if(isPastSlot(ds,hr,step))c.push('past');
@@ -839,7 +837,7 @@ function roomHtml(tab){
 
 /* ---------------- 입력 처리 (클릭/드래그/날짜/메모) ---------------- */
 function paintSel(){
-  document.querySelectorAll('td.sel').forEach(x=>x.classList.remove('sel'));
+  document.querySelectorAll('td.sel,th.sel').forEach(x=>x.classList.remove('sel'));
   if(!drag) return;
   const lo=Math.min(drag.start,drag.end), hi=Math.max(drag.start,drag.end);
   for(const hr of slotRange(curTab(),lo,hi)){ const td=document.querySelector(`td.slot[data-date="${drag.date}"][data-hour="${hr}"]`); td&&td.classList.add('sel'); }
@@ -863,6 +861,13 @@ function bindGrid(){
         tap={kind:'slot',id:e.pointerId,date:td.dataset.date,hour:td.dataset.hour,x:e.clientX,y:e.clientY,t:Date.now(),st:wrap.scrollTop,sl:wrap.scrollLeft,tg:cellOf(e.target)};
         td.classList.add('sel');
       }
+      return;
+    }
+    const dh=hit&&hit.closest&&hit.closest('th.datec[data-date]');
+    if(dh){                                                 // 날짜 칸: 한 번 누르면 그 날 전체(마우스·터치 모두 '한 번 탭' 방식)
+      clearSel();
+      tap={kind:'day',id:e.pointerId,date:dh.dataset.date,x:e.clientX,y:e.clientY,t:Date.now(),st:wrap.scrollTop,sl:wrap.scrollLeft,tg:cellOf(e.target)};
+      dh.classList.add('sel');
       return;
     }
     if(touchy){                                             // 신뢰성방 사용자 칸 (터치)
@@ -926,6 +931,7 @@ function bindGrid(){
       tapDbg(t,e,still);
       // 손가락을 댄 순간 파란 테두리로 보였던 칸을 그대로 확정 (이동 10px 이내·스크롤 없음일 때만)
       if(t.kind==='room'){ lastTouchTap=Date.now(); if(still) roomUserClick(t.col); }
+      else if(t.kind==='day'){ if(still) commitDay(t.date); }
       else if(still) commit(t.date,+t.hour,+t.hour);
       flushRender();
       return;
@@ -963,25 +969,88 @@ async function commit(date,lo,hi){
     if(!res.ok) toast(res.err==='taken'?`${when}\n방금 다른 사람이 예약했습니다`:'저장 실패: '+res.err);
     return;
   }
+  return reserveSlots(date,slotRange(tab,lo,hi),'');
+}
+
+// 여러 칸 한 번에 예약: 이미 예약된 칸·지난 칸(관리자 제외)은 건너뛰고, 한도가 남는 만큼만 예약
+async function reserveSlots(date,hrs,prefix){
   if(!repairNow()&&!canReserve()) return;
+  const tabId=state.activeTab, st=stepOf(curTab());
   let ok=0,skip=0,over=0; const name=reserveName(), q=quotaLeft(), todo=[];
-  for(const hr of slotRange(tab,lo,hi)){
+  for(const hr of hrs){
     if(resGet(`${date}_${hr}`)||inflight.has(optKey(tabId,`${date}_${hr}`))||(isPastSlot(date,hr,st)&&!isAdmin())){ skip++; continue; }
     if((todo.length+1)*q.sh>q.left+1e-9){ over++; continue; }
     todo.push(hr);
   }
   if(todo.length){ const res=await doReserve(tabId,todo,date,name); ok=res.done; skip+=todo.length-res.done; }
-  toast(`${ok}칸 예약${(skip||over)?` (${skip+over}칸은 제외됨${over?` · ${q.pleft<=q.tleft?`1인 한도 ${q.limit}시간`:`팀 한도 ${q.tlimit}시간`}`:''})`:''}`);
+  toast(`${prefix||''}${ok}칸 예약${(skip||over)?` (${skip+over}칸은 제외됨${over?` · ${q.pleft<=q.tleft?`1인 한도 ${q.limit}시간`:`팀 한도 ${q.tlimit}시간`}`:''})`:''}`);
+}
+
+// 날짜 칸 클릭: 그 날 전체를 한 번에 처리 (엑셀에서 행을 선택하듯, 다시 누르면 해제)
+//  · 일반: 그 날 내 예약(지나지 않은 칸)이 있으면 모두 취소, 없으면 빈 칸을 전부 예약
+//         (예약된 칸·지난 칸·한도 초과 칸은 건너뜀. 지난 칸의 내 예약은 건드리지 않음)
+//  · 관리자 수리 모드: 그 날 "수리중"이 있으면 모두 해제, 없으면 예약·지난 시간·한도를 무시하고 전체를 "수리중"으로 표시
+//         (기존 예약은 확인 후 대체)
+async function commitDay(date){
+  if(!state.user) return;
+  const tab=curTab(); if(!tab||isRoom(tab)) return;
+  verify();
+  const tabId=state.activeTab, hrs=hoursFor(tab), when=label(date), st=stepOf(tab);
+  const idle=hr=>!inflight.has(optKey(tabId,`${date}_${hr}`));
+  if(!repairNow()){
+    const mine=hrs.filter(hr=>{ const r=resGet(`${date}_${hr}`); return r&&r.name===state.user.name&&!isPastSlot(date,hr,st)&&idle(hr); });
+    if(mine.length){
+      toast(`${when} 내 예약 ${mine.length}칸 취소`);
+      const res=await doCancelMany(tabId,date,mine);
+      if(!res.ok) toast(`${when} 내 예약 ${res.done}/${mine.length}칸 취소 (일부 삭제 실패: ${res.err})`);
+      return;
+    }
+    await reserveSlots(date,hrs,when+' '); return;
+  }
+  const rep=hrs.filter(hr=>{ const r=resGet(`${date}_${hr}`); return r&&r.name===REPAIR&&idle(hr); });
+  if(rep.length){
+    toast(`${when} 수리중 ${rep.length}칸 해제`);
+    const res=await doCancelMany(tabId,date,rep);
+    if(!res.ok) toast(`${when} 수리중 ${res.done}/${rep.length}칸 해제 (일부 삭제 실패: ${res.err})`);
+    return;
+  }
+  const todo=[], over=new Set(), names=[];
+  for(const hr of hrs){
+    if(!idle(hr)) continue;
+    const r=resGet(`${date}_${hr}`);
+    if(r){ over.add(hr); names.push(r.name); }
+    todo.push(hr);
+  }
+  if(!todo.length) return;
+  if(over.size){
+    const u=[...new Set(names)], shown=u.slice(0,5).join(', ')+(u.length>5?` 외 ${u.length-5}명`:'');
+    if(!confirm(`${when}\n기존 예약 ${over.size}칸(${shown})을 삭제하고\n이 날 전체를 수리중으로 표시할까요?`)) return;
+  }
+  const res=await doReserve(tabId,todo,date,REPAIR,over);
+  toast(res.ok?`${when} 전체 수리중 ${res.done}칸 표시${over.size?` (기존 예약 ${over.size}칸 대체)`:''}`:`${when} 수리중 ${res.done}/${todo.length}칸 표시 (일부 저장 실패: ${res.err})`);
 }
 
 /* 예약/취소: 화면에 먼저 반영 → 저장 → 실패하면 되돌리고 알림 */
-async function doReserve(tabId,hours,date,name){
-  const items=hours.map(hr=>{ const k=`${date}_${hr}`, key=optKey(tabId,k), o={tabId,k,rec:{date,hour:hr,name}}; return {hr,key,o}; });
+async function doReserve(tabId,hours,date,name,over){      // over: 기존 예약을 먼저 지우고 대체할 시간 Set (수리 모드 전체 표시용)
+  const items=hours.map(hr=>{ const k=`${date}_${hr}`, key=optKey(tabId,k), o={tabId,k,rec:{date,hour:hr,name}}; return {hr,key,o,del:!!(over&&over.has(hr))}; });
   for(const it of items){ state.opt.set(it.key,it.o); inflight.add(it.key); }
   renderGrid();
   let done=0, err='';
   await Promise.all(items.map(async it=>{
-    try{ await state.store.reserve(tabId,date,it.hr,name); done++; holdOpt(it.key,it.o); }
+    try{ if(it.del) await state.store.cancel(tabId,date,it.hr); await state.store.reserve(tabId,date,it.hr,name); done++; holdOpt(it.key,it.o); }
+    catch(e){ if(!err) err=e.message; if(state.opt.get(it.key)===it.o) state.opt.delete(it.key); }
+    finally{ inflight.delete(it.key); }
+  }));
+  if(done<items.length) renderGrid();
+  return {ok:done===items.length,done,err};
+}
+async function doCancelMany(tabId,date,hours){             // 여러 칸을 화면에서 먼저 지우고 저장 → 실패한 칸만 되돌림
+  const items=hours.map(hr=>{ const k=`${date}_${hr}`, key=optKey(tabId,k), o={tabId,k,rec:null}; return {hr,key,o}; });
+  for(const it of items){ state.opt.set(it.key,it.o); inflight.add(it.key); }
+  renderGrid();
+  let done=0, err='';
+  await Promise.all(items.map(async it=>{
+    try{ await state.store.cancel(tabId,date,it.hr); done++; holdOpt(it.key,it.o); }
     catch(e){ if(!err) err=e.message; if(state.opt.get(it.key)===it.o) state.opt.delete(it.key); }
     finally{ inflight.delete(it.key); }
   }));
